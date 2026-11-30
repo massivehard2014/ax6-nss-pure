@@ -34,8 +34,27 @@ jobs:
         env:
           DEBIAN_FRONTEND: noninteractive
         run: |
+          # ⚠️ 24.04 的官方软件源在 /etc/apt/sources.list.d/ubuntu.sources（deb822 格式），
+          #    22.04 的官方源仍在 /etc/apt/sources.list。
+          #    直接 rm -rf sources.list.d 会让 24.04 变成「零源」，apt 找不到任何包。
+          #    因此先备份，删完只把官方源放回去，第三方源保持删除。
+          sudo cp -a /etc/apt/sources.list.d /tmp/apt-src-bak 2>/dev/null || true
           sudo rm -rf /usr/share/dotnet /etc/apt/sources.list.d /usr/local/lib/android
+          sudo mkdir -p /etc/apt/sources.list.d
+          if [ -f /tmp/apt-src-bak/ubuntu.sources ]; then
+            sudo cp /tmp/apt-src-bak/ubuntu.sources /etc/apt/sources.list.d/
+            echo "已恢复官方源 ubuntu.sources"
+          fi
+          echo "=== 当前 apt 源 ==="
+          ls -1 /etc/apt/sources.list.d/ 2>/dev/null || true
+          grep -hE '^(deb |URIs:)' /etc/apt/sources.list /etc/apt/sources.list.d/* 2>/dev/null | head -6 || true
           sudo -E apt-get -y update
+          PKGCOUNT=$(apt-cache pkgnames | wc -l)
+          echo "=== 包索引数量: $PKGCOUNT（正常应为数万）==="
+          if [ "$PKGCOUNT" -lt 10000 ]; then
+            echo "❌ apt 源不可用或索引为空，中止构建"
+            exit 1
+          fi
           sudo -E apt-get -y install ack antlr3 asciidoc autoconf automake autopoint binutils bison build-essential \
           bzip2 ccache cmake cpio curl device-tree-compiler fastjar flex gawk gettext gcc-multilib g++-multilib \
           git gperf haveged help2man intltool libc6-dev-i386 libelf-dev libglib2.0-dev libgmp3-dev libltdl-dev \
