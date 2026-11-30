@@ -161,9 +161,11 @@ jobs:
 
       - name: 生成版本标识
         run: |
-          # Runner 默认时区是 UTC，必须显式 TZ，否则早上 8 点前编译会写成前一天日期
-          TAG="AX6-NSS-PURE-$(TZ=Asia/Shanghai date +%Y%m%d)"
-          BUILD_DATE="$(TZ=Asia/Shanghai date '+%Y-%m-%d %H:%M')"
+          # 时区用 POSIX 写法 CST-8（= UTC+8）而非 Asia/Shanghai：
+          # 前者不依赖 tzdata/zoneinfo，缺时区库时也不会静默回退成 UTC 导致日期跨天。
+          # （runner 前面已 set-timezone，这里是双保险。）
+          TAG="AX6-NSS-PURE-$(TZ=CST-8 date +%Y%m%d)"
+          BUILD_DATE="$(TZ=CST-8 date '+%Y-%m-%d %H:%M')"
           SHORT_SHA="${GITHUB_SHA::7}"
           {
             echo "TAG=$TAG"
