@@ -1,12 +1,15 @@
-name: Build LibWrt NSS Pure - Redmi AX6 (ubuntu-24.04)
+name: Build LibWrt NSS Pure - Redmi AX6
 
-# 手动触发：Actions → 左侧 "Build LibWrt NSS Pure - Redmi AX6 (ubuntu-24.04)" → Run workflow
+# 手动触发：Actions → 左侧 "Build LibWrt NSS Pure - Redmi AX6" → Run workflow
 #
-# 本分支与 main 的唯一区别是构建环境：
-#   main          → ubuntu-22.04（2026-09-17 起弃用，2027-04-17 退役）
-#   ubuntu-24.04  → ubuntu-24.04（当前 LTS 构建环境）
-# 依赖差异：24.04 移除了 libncurses5-dev / libncursesw5-dev，统一改用 libncurses-dev。
-# 产物 tag 与 main 分开，避免互相覆盖 Release。
+# 构建环境：ubuntu-24.04（22.04 runner 自 2026-09-17 起弃用，2027-04-17 退役）
+#   依赖差异：24.04 移除了 libncurses5-dev / libncursesw5-dev，统一改用 libncurses-dev。
+#   2026-11-30 实测：24.04 与 22.04 产物功能等价 —— rootfs 1430 个文件仅 7 个元数据差异
+#   （apk 签名公钥、包数据库、5 个 NSS .ko 的 Build_ID 时间戳），内核 14.2MB 仅差 35 字节
+#   （Actions runner 主机名）。
+#
+# Release 命名：AX6-NSS-PURE-<北京时间日期>，每次构建生成/更新当天的条目。
+#   同一天多次构建会覆盖当天的附件（allowUpdates），因此 Release 数量按天增长。
 on:
   workflow_dispatch:
 
@@ -20,7 +23,7 @@ env:
   # 纯净版配置：仅 NSS + WiFi + LuCI 中文，无任何第三方代理插件
   CONFIG_FILE: configs/redmi-ax6-pure.config
   TARGET_DIR: qualcommax/ipq807x
-  FIRMWARE_TAG: AX6-NSS-PURE-2404
+  # TAG 不再写死，构建时按北京时间日期生成（见「生成版本标识」步骤）
   TZ: Asia/Shanghai
 
 jobs:
@@ -156,23 +159,38 @@ jobs:
           echo "===== 产物列表 ====="
           ls -lh "$GITHUB_WORKSPACE/firmware"
 
+      - name: 生成版本标识
+        run: |
+          # Runner 默认时区是 UTC，必须显式 TZ，否则早上 8 点前编译会写成前一天日期
+          TAG="AX6-NSS-PURE-$(TZ=Asia/Shanghai date +%Y%m%d)"
+          BUILD_DATE="$(TZ=Asia/Shanghai date '+%Y-%m-%d %H:%M')"
+          SHORT_SHA="${GITHUB_SHA::7}"
+          {
+            echo "TAG=$TAG"
+            echo "BUILD_DATE=$BUILD_DATE"
+            echo "SHORT_SHA=$SHORT_SHA"
+          } >> "$GITHUB_ENV"
+          echo "本次构建：$TAG / $BUILD_DATE / $SHORT_SHA"
+
       - name: 上传固件到 Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: AX6-NSS-PURE-2404
+          name: ${{ env.TAG }}
           path: firmware/*
           if-no-files-found: error
 
       - name: 发布固件到 Release
         uses: ncipollo/release-action@v1
         with:
-          tag: ${{ env.FIRMWARE_TAG }}
-          name: Redmi AX6 · NSS 纯净版 · ubuntu-24.04 构建
+          tag: ${{ env.TAG }}
+          name: Redmi AX6 · NSS 纯净版 · ${{ env.TAG }}
           allowUpdates: true
           artifacts: firmware/*
           token: ${{ secrets.GITHUB_TOKEN }}
           body: |
-            **源码**：${{ env.REPO_URL }} 分支 `${{ env.REPO_BRANCH }}`
+            **编译时间**：${{ env.BUILD_DATE }}（北京时间）
+            **源码**：${{ env.REPO_URL }} 分支 `${{ env.REPO_BRANCH }}` @ `${{ env.SHORT_SHA }}`
+            **构建环境**：ubuntu-24.04
             **配置**：纯净版 —— 仅 NSS 全套驱动 + WiFi + LuCI 中文，无第三方代理/科学上网插件
             **引导**：首次刷机请先看仓库 README 的刷机说明；刷机有风险，务必先备份。
             固件默认地址 192.168.1.1，默认密码 none（LibWrt 默认）。

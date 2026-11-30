@@ -39,8 +39,12 @@ README.md
 
 两种方式都可用：
 
-- 仓库 **Releases**：Tag `AX6-NSS-PURE`（含 sha256sums，推荐）
-- 对应 Actions 运行页底部的 **Artifacts**：`AX6-NSS-PURE`
+- 仓库 **Releases**：Tag 形如 `AX6-NSS-PURE-20261130`（北京时间日期，含 sha256sums，推荐）
+- 对应 Actions 运行页底部的 **Artifacts**：名称与当次 Release 的 Tag 相同
+
+> Release 的 Tag 按**北京时间当天日期**命名，每次构建生成或更新当天的条目；同一天多次构建会覆盖
+> 当天已上传的附件。因此判断固件新旧要看 Release 说明里的「编译时间」和源码 commit，而不是
+> Release 列表里的创建日期。构建环境为 ubuntu-24.04（22.04 runner 自 2026-09-17 起弃用）。
 
 Release 中包含以下产物（以 `redmi_ax6-stock` 变体为例）：
 
