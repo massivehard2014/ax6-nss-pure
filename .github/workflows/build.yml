@@ -1,4 +1,4 @@
-name: Build LibWrt NSS Pure - Redmi AX6
+name: Build LibWrt NSS ADG+RTP - Redmi AX6
 
 # 手动触发：Actions → 左侧 "Build LibWrt NSS Pure - Redmi AX6" → Run workflow
 #
@@ -20,8 +20,11 @@ env:
   # 你指定的项目与分支（LibWrt 目前只有 25.12-nss 这一个分支，主打 IPQ807X 满血 NSS）
   REPO_URL: https://github.com/LiBwrt/LibWrt.git
   REPO_BRANCH: 25.12-nss
-  # 纯净版配置：仅 NSS + WiFi + LuCI 中文，无任何第三方代理插件
-  CONFIG_FILE: configs/redmi-ax6-pure.config
+  # 增强版配置：纯净版基础 + AdGuard Home 管理中心(lite) + rtp2httpd
+  # 纯净版（不含这两个包）见 main 分支的 configs/redmi-ax6-pure.config
+  CONFIG_FILE: configs/redmi-ax6-with-adg-rtp.config
+  # 第三方 LuCI 应用（不在任何 feed 里，需单独 clone）
+  ADG_LITE_URL: https://github.com/Ozero-top/luci-app-adguardhome-lite.git
   TARGET_DIR: qualcommax/ipq807x
   # TAG 不再写死，构建时按北京时间日期生成（见「生成版本标识」步骤）
   TZ: Asia/Shanghai
@@ -88,13 +91,25 @@ jobs:
           git clone --depth 1 -b "$REPO_BRANCH" "$REPO_URL" openwrt
           echo "OPENWRT_PATH=$GITHUB_WORKSPACE/openwrt" >> "$GITHUB_ENV"
 
-      - name: 载入纯净版配置并生成 .config
+      - name: 载入增强版配置并生成 .config（含第三方包导入）
         run: |
           cp "$CONFIG_FILE" "$OPENWRT_PATH/.config"
           [ -d files ] && cp -a files "$OPENWRT_PATH/"
           cd "$OPENWRT_PATH"
           ./scripts/feeds update -a
           ./scripts/feeds install -a
+          # ---- 第三方包：AdGuard Home 管理中心（lite）----
+          # 该仓库的 package 在 src/ 子目录下，不是仓库根，无法作为 feed 使用
+          # （feeds 只在 feed 根目录的下一层找 Makefile）。
+          # 因此单独 clone 后，把 src/luci-app-adguardhome-lite 拷进 package/。
+          git clone --depth 1 "$ADG_LITE_URL" /tmp/adg-lite
+          if [ -f /tmp/adg-lite/src/luci-app-adguardhome-lite/Makefile ]; then
+            cp -a /tmp/adg-lite/src/luci-app-adguardhome-lite package/
+            echo "已导入 luci-app-adguardhome-lite（版本 $(cat package/luci-app-adguardhome-lite/VERSION 2>/dev/null)）"
+          else
+            echo "❌ 未找到 luci-app-adguardhome-lite 的 Makefile，仓库结构可能已变"
+            exit 1
+          fi
           make defconfig
           # ---- 强制锁定 512MB 内存 profile ----
           # 这里是 Kconfig choice，ipq807x 默认 HIGH(1G)，仅 unset 有时仍被默认值覆盖，
@@ -130,6 +145,10 @@ jobs:
           check CONFIG_NSS_DRV_PPPOE_ENABLE
           check CONFIG_PACKAGE_ath11k-firmware-ipq8074
           check CONFIG_PACKAGE_kmod-ath11k-pci
+          # 增强版新增包（任一缺失说明 feeds/第三方导入有问题，尽早失败）
+          check CONFIG_PACKAGE_luci-app-adguardhome-lite
+          check CONFIG_PACKAGE_rtp2httpd
+          check CONFIG_PACKAGE_luci-app-rtp2httpd
           if [ "$MISSING" -ne 0 ]; then
             echo "===== 有配置项未生效，中止编译 ====="
             exit 1
@@ -164,7 +183,7 @@ jobs:
           # 时区用 POSIX 写法 CST-8（= UTC+8）而非 Asia/Shanghai：
           # 前者不依赖 tzdata/zoneinfo，缺时区库时也不会静默回退成 UTC 导致日期跨天。
           # （runner 前面已 set-timezone，这里是双保险。）
-          TAG="AX6-NSS-PURE-$(TZ=CST-8 date +%Y%m%d)"
+          TAG="AX6-NSS-ADG-RTP-$(TZ=CST-8 date +%Y%m%d)"
           BUILD_DATE="$(TZ=CST-8 date '+%Y-%m-%d %H:%M')"
           SHORT_SHA="${GITHUB_SHA::7}"
           {
@@ -185,7 +204,7 @@ jobs:
         uses: ncipollo/release-action@v1
         with:
           tag: ${{ env.TAG }}
-          name: Redmi AX6 · NSS 纯净版 · ${{ env.TAG }}
+          name: Redmi AX6 · NSS 增强版（ADG+rtp2httpd）· ${{ env.TAG }}
           allowUpdates: true
           artifacts: firmware/*
           token: ${{ secrets.GITHUB_TOKEN }}
@@ -193,6 +212,8 @@ jobs:
             **编译时间**：${{ env.BUILD_DATE }}（北京时间）
             **源码**：${{ env.REPO_URL }} 分支 `${{ env.REPO_BRANCH }}` @ `${{ env.SHORT_SHA }}`
             **构建环境**：ubuntu-24.04
-            **配置**：纯净版 —— 仅 NSS 全套驱动 + WiFi + LuCI 中文，无第三方代理/科学上网插件
+            **配置**：增强版 —— NSS 全套驱动 + WiFi + LuCI 中文 + AdGuard Home 管理中心（lite，含 DNS 接管/过滤/看护）+ rtp2httpd（IPTV 组播转 HTTP）
+            **与纯净版的区别**：多出 luci-app-adguardhome-lite 和 rtp2httpd 三件套。
+              AdGuardHome 二进制不编进固件，首次启用时由插件自动下载；rtp2httpd 已内置。
             **引导**：首次刷机请先看仓库 README 的刷机说明；刷机有风险，务必先备份。
             固件默认地址 192.168.1.1，默认密码 none（LibWrt 默认）。
