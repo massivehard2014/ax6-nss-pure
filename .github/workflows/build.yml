@@ -110,6 +110,11 @@ jobs:
             echo "❌ 未找到 luci-app-adguardhome-lite 的 Makefile，仓库结构可能已变"
             exit 1
           fi
+          # 新增/第三方包必须先进 Kconfig 索引，否则 make defconfig 会把
+          # .config 里对应的行当作「未知 symbol」直接丢弃（曾因此在第 6 步
+          # 只 MISS 新增的 3 项，而原有 11 项全部保留）。
+          # tmp/ 里带 .packageinfo / .config-package.in 缓存，清掉强制重扫。
+          rm -rf tmp
           make defconfig
           # ---- 强制锁定 512MB 内存 profile ----
           # 这里是 Kconfig choice，ipq807x 默认 HIGH(1G)，仅 unset 有时仍被默认值覆盖，
@@ -124,6 +129,28 @@ jobs:
           fi
           echo "当前 profile:"
           grep -E '^CONFIG_NSS_MEM_PROFILE_(HIGH|MEDIUM|LOW)' .config || echo "(无匹配)"
+          echo "===== 新增包索引诊断 ====="
+          # index>0 但 config=0 ⇒ 包已被 Kconfig 识别，但依赖不满足被 defconfig 丢弃
+          # index=0            ⇒ 包压根没进索引（feeds/导入路径有问题）
+          for p in rtp2httpd luci-app-rtp2httpd luci-app-adguardhome-lite; do
+            idx=$(grep -c "PACKAGE_${p}\b" tmp/.config-package.in 2>/dev/null || true)
+            cfg=$(grep -cE "^CONFIG_PACKAGE_${p}=y" .config 2>/dev/null || true)
+            printf '  %-32s index=%-4s config=%s\n' "$p" "${idx:-0}" "${cfg:-0}"
+          done
+          ls -d package/feeds/packages/rtp2httpd package/luci-app-adguardhome-lite 2>/dev/null || true
+          # 保险：索引里确实有、但 defconfig 仍丢弃时，强制注入后再跑一次 defconfig
+          NEED=""
+          for p in rtp2httpd luci-app-rtp2httpd luci-app-adguardhome-lite; do
+            if ! grep -qE "^CONFIG_PACKAGE_${p}=y" .config \
+               && grep -q "PACKAGE_${p}\b" tmp/.config-package.in 2>/dev/null; then
+              NEED="$NEED CONFIG_PACKAGE_${p}=y"
+            fi
+          done
+          if [ -n "$NEED" ]; then
+            echo "索引中已存在但未生效，强制注入:$NEED"
+            for l in $NEED; do echo "$l" >> .config; done
+            make defconfig
+          fi
           echo "===== 校验关键配置（任一缺失立即失败，避免白跑）====="
           MISSING=0
           check() {
