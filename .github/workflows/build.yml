@@ -85,7 +85,13 @@ jobs:
 
       - name: 克隆 LibWrt 源码
         run: |
-          git clone --depth 1 -b "$REPO_BRANCH" "$REPO_URL" openwrt
+          # --filter=blob:none：保留完整 commit 历史但省略历史文件内容（blob 按需拉取）。
+          # base-files 的版本号是 PKG_RELEASE:=$(COMMITCOUNT)，后者统计的是
+          # package/base-files 目录的提交数（12-09 实测 1997，12-03 为 1954）。
+          # 浅克隆会算成 1，得到 1~<sha>，与软件源里的版本号永远对不上，
+          # apk 会永久假报可升级。保留历史后计数与上游一致，版本号可信。
+          git clone --filter=blob:none -b "$REPO_BRANCH" "$REPO_URL" openwrt
+          echo "LibWrt HEAD: $(git -C openwrt rev-parse --short HEAD), base-files commits: $(git -C openwrt rev-list --count HEAD -- package/base-files)"
           echo "OPENWRT_PATH=$GITHUB_WORKSPACE/openwrt" >> "$GITHUB_ENV"
 
       - name: 载入纯净版配置并生成 .config
