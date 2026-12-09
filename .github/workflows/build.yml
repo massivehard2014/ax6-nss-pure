@@ -71,7 +71,7 @@ jobs:
           df -h /
 
       - name: 扩展磁盘空间
-        uses: easimon/maximize-build-space@master
+        uses: easimon/maximize-build-space@v6
         with:
           root-reserve-mb: 4096
           swap-size-mb: 2048
