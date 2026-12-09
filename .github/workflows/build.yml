@@ -92,6 +92,12 @@ jobs:
           # apk 会永久假报可升级。保留历史后计数与上游一致，版本号可信。
           git clone --filter=blob:none -b "$REPO_BRANCH" "$REPO_URL" openwrt
           echo "LibWrt HEAD: $(git -C openwrt rev-parse --short HEAD), base-files commits: $(git -C openwrt rev-list --count HEAD -- package/base-files)"
+          # 删掉 video feed：vsean 镜像没有 video 通道，留着会在固件的
+          # /etc/apk/repositories.d/distfeeds.list 里生成一条 404 的源
+          # （include/feeds.mk 按 CONFIG_FEED_<name> 逐行生成），每次刷机后都得手工删。
+          # 去掉后 apk update 干净，feeds update 也少拉一个仓库。
+          sed -i '/^src-git video /d' openwrt/feeds.conf.default
+          echo "feeds after cleanup: $(grep -c '^src-git' openwrt/feeds.conf.default)"
           echo "OPENWRT_PATH=$GITHUB_WORKSPACE/openwrt" >> "$GITHUB_ENV"
 
       - name: 载入纯净版配置并生成 .config
