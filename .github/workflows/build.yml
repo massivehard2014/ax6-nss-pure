@@ -142,6 +142,12 @@ jobs:
           check CONFIG_NSS_DRV_PPPOE_ENABLE
           check CONFIG_PACKAGE_ath11k-firmware-ipq8074
           check CONFIG_PACKAGE_kmod-ath11k-pci
+          # Lua 运行时链：缺 lua 会让 luci-lua-runtime/compat 被 defconfig 丢弃，
+          # 导致手动装的 Lua 插件（ADG lite 等）菜单不渲染
+          check CONFIG_PACKAGE_lua
+          check CONFIG_PACKAGE_luci-lua-runtime
+          check CONFIG_PACKAGE_luci-compat
+          check CONFIG_PACKAGE_luci-lib-ip
           if [ "$MISSING" -ne 0 ]; then
             echo "===== 有配置项未生效，中止编译 ====="
             exit 1
